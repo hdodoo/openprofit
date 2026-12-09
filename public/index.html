@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenProfit</title>
+<style>
+  :root {
+    --bg: #0e1220; --side: #11152a; --card: #161b2e; --card-2: #1b2137; --line: #262d48; --line-2: #313a5c;
+    --text: #e9ebf5; --muted: #8b92b0; --faint: #5d6585;
+    --accent: #7766f0; --accent-2: #9686ff;
+    --revenue: #8b7cf6; --profit: #3aae80;           /* chart series (validated on --card) */
+    --good: #5fd0a0; --bad: #f27d7d;                  /* text for positive / negative amounts */
+    --warn-bg: #2b2516; --warn-line: #5a4a1f; --warn: #f3c86e;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  a { color: var(--accent-2); }
+  .app { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
+
+  /* ---------- sidebar ---------- */
+  aside { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 22px 16px; position: sticky; top: 0; height: 100vh; }
+  .brand { display: flex; gap: 12px; align-items: center; padding: 0 6px 26px; }
+  .logo { width: 38px; height: 38px; border-radius: 10px; background: linear-gradient(135deg, #8f7cff, #4e8cff); display: grid; place-items: center; box-shadow: 0 6px 18px rgba(119,102,240,.35); flex: none; }
+  .brand b { font-size: 17px; letter-spacing: -.01em; display: block; }
+  .brand small { font-size: 9.5px; letter-spacing: .16em; color: var(--muted); font-weight: 600; text-transform: uppercase; }
+  .section-label { font-size: 10.5px; letter-spacing: .14em; color: var(--faint); font-weight: 700; padding: 0 12px 8px; text-transform: uppercase; }
+  nav a { display: flex; align-items: center; gap: 12px; padding: 9px 12px; margin-bottom: 4px; border-radius: 10px; color: #b9bfd8; text-decoration: none; font-weight: 500; border: 1px solid transparent; }
+  nav a svg { width: 16px; height: 16px; opacity: .8; flex: none; }
+  nav a:hover { background: #171c33; color: var(--text); }
+  nav a.active { background: #1a2038; border-color: #6d70d8; color: #fff; box-shadow: 0 0 0 1px rgba(109,112,216,.25) inset; }
+  nav a.active svg { opacity: 1; }
+  .side-foot { margin-top: auto; border-top: 1px solid var(--line); padding: 16px 8px 0; font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px rgba(95,208,160,.18); flex: none; }
+
+  /* ---------- top bar ---------- */
+  main { padding: 26px 34px 60px; min-width: 0; }
+  .top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; }
+  .eyebrow { font-size: 11px; letter-spacing: .16em; font-weight: 700; color: var(--accent-2); text-transform: uppercase; }
+  h1 { margin: 2px 0 0; font-size: 28px; letter-spacing: -.02em; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+  input, select, button, .btn { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 12px; }
+  input:focus, select:focus, button:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+  input[type=date] { color-scheme: dark; }
+  input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
+  button, .btn { cursor: pointer; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+  button:hover, .btn:hover { border-color: #4a5480; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .primary { background: linear-gradient(180deg, #8473ff, #6a58ea); border-color: #7a6af5; color: #fff; box-shadow: 0 6px 16px rgba(119,102,240,.3); }
+  .primary:hover { border-color: #a99dff; }
+  .ghost { background: transparent; }
+  #syncMsg { font-size: 13px; color: var(--muted); margin: -10px 0 14px; }
+  #syncMsg:empty { display: none; }
+
+  /* ---------- content ---------- */
+  .page[hidden] { display: none; }
+  .page-head { margin-bottom: 14px; }
+  .page-head h2 { font-size: 18px; margin: 0; }
+  .sub { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+  .grid { display: grid; gap: 14px; }
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-bottom: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+  .kpi .label { font-size: 11px; letter-spacing: .1em; font-weight: 700; color: #a9b0cc; text-transform: uppercase; }
+  .kpi .value { font-size: 30px; font-weight: 750; letter-spacing: -.02em; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+  .kpi .hint { font-size: 12px; color: var(--muted); }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 14px; overflow: hidden; }
+  .panel-head { padding: 18px 22px 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+  .panel-head h3 { margin: 0; font-size: 17px; }
+  .panel-head .sub { max-width: 720px; }
+  .panel-body { padding: 0 22px 20px; }
+  .two { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+  .two > .panel { margin-bottom: 0; }
+  .two { margin-bottom: 14px; }
+  .pos { color: var(--good); } .neg { color: var(--bad); } .muted { color: var(--muted); }
+  .warn { background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; font-size: 13px; }
+  .warn a { color: inherit; font-weight: 600; }
+  .ok { background: rgba(95,208,160,.08); border: 1px solid #2b5c47; color: var(--good); border-radius: 12px; padding: 10px 14px; font-size: 13px; }
+  .note { color: var(--muted); font-size: 13px; margin: 0; }
+  .badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #232a45; color: #b9bfd8; white-space: nowrap; }
+  .badge.on { background: rgba(95,208,160,.14); color: var(--good); }
+  .badge.off { background: rgba(242,125,125,.12); color: var(--bad); }
+
+  /* tables */
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 10px 14px; border-top: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; border-top: 0; background: var(--card-2); }
+  th:first-child, td:first-child { text-align: left; padding-left: 22px; }
+  th:last-child, td:last-child { padding-right: 22px; }
+  td.left, th.left { text-align: left; }
+  td.center, th.center { text-align: center; }
+  tbody tr:hover td { background: #1a2036; }
+  tr.total td { font-weight: 750; background: var(--card-2); border-top: 1px solid var(--line-2); }
+  td input[type=number] { width: 110px; text-align: right; padding: 6px 8px; }
+  td input.wide { width: 260px; text-align: left; padding: 6px 10px; }
+  td button { padding: 6px 10px; }
+  .saved { border-color: var(--profit) !important; }
+
+  /* P&L */
+  .pnl { list-style: none; margin: 0; padding: 0; }
+  .pnl li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .pnl li span:first-child { color: #c3c8de; }
+  .pnl li b { font-weight: 650; white-space: nowrap; }
+  .pnl li.result { border-bottom: 0; border-top: 1px solid var(--line-2); margin-top: 4px; font-size: 16px; }
+  .pnl li.result span:first-child { color: var(--text); font-weight: 700; }
+
+  /* chart */
+  .legend { display: flex; gap: 16px; font-size: 12px; color: #b9bfd8; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  #chart { position: relative; }
+  #chart svg { display: block; width: 100%; height: 280px; }
+  .axis text { fill: var(--faint); font-size: 11px; }
+  .gridline { stroke: #232a44; stroke-width: 1; }
+  .zero { stroke: #3a4366; stroke-width: 1; }
+  .hit { fill: transparent; cursor: crosshair; }
+  .hit:hover { fill: rgba(255,255,255,.035); }
+  .tooltip { position: absolute; pointer-events: none; background: #0b0f1c; border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px; font-size: 12px; min-width: 170px; box-shadow: 0 10px 30px rgba(0,0,0,.45); opacity: 0; transition: opacity .08s; }
+  .tooltip.show { opacity: 1; }
+  .tooltip .row { display: flex; justify-content: space-between; gap: 14px; font-variant-numeric: tabular-nums; }
+  .tooltip .t { font-weight: 700; margin-bottom: 4px; }
+
+  /* forms */
+  .form { display: grid; grid-template-columns: minmax(170px, 240px) minmax(170px, 280px); gap: 12px 18px; align-items: center; }
+  .form label { color: #c3c8de; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .spacer { flex: 1; }
+  .conn { display: flex; flex-direction: column; gap: 10px; }
+  .conn h3 { margin: 0; display: flex; gap: 10px; align-items: center; font-size: 17px; }
+  .conn ol { margin: 0; padding-left: 18px; color: #c3c8de; }
+  code { background: #0b0f1c; border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font-size: 12.5px; }
+
+  /* the sidebar always stays on the left: a bit narrower on small screens, icons only on very small ones */
+  @media (max-width: 1000px) {
+    .app { grid-template-columns: 196px 1fr; }
+    aside { padding: 18px 10px; }
+    .brand small, .side-foot { display: none; }
+    nav a { padding: 8px 10px; gap: 10px; }
+    main { padding: 20px 18px 50px; }
+  }
+  @media (max-width: 600px) {
+    .app { grid-template-columns: 60px 1fr; }
+    .brand { justify-content: center; padding: 0 0 22px; }
+    .brand > div:not(.logo), .section-label, nav a span { display: none; }
+    nav a { justify-content: center; padding: 10px 0; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand">
+      <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 2 22 12 12 22 2 12Z"/><path d="M12 7 17 12 12 17 7 12Z" fill="#fff" stroke="none" opacity=".85"/></svg></div>
+      <div><b>OpenProfit</b><small>Open source analytics</small></div>
+    </div>
+    <div class="section-label">Workspace</div>
+    <nav id="nav"></nav>
+    <div class="side-foot"><span class="dot"></span>Your data stays on your computer</div>
+  </aside>
+
+  <main>
+    <div class="top">
+      <div><div class="eyebrow" id="eyebrow">Overview</div><h1 id="title">Dashboard</h1></div>
+      <div class="filters">
+        <select id="range" aria-label="Date range">
+          <option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option>
+          <option value="month">This month</option><option value="lastmonth">Last month</option><option value="custom">Custom</option>
+        </select>
+        <input type="date" id="from" aria-label="From"> <input type="date" id="to" aria-label="To">
+        <button id="sync" class="primary" title="Pull the latest data from Shopify and Meta">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Sync</button>
+      </div>
+    </div>
+    <div id="syncMsg"></div>
+
+    <!-- DASHBOARD -->
+    <section class="page" id="page-dashboard">
+      <div class="page-head"><h2>Profit at a glance</h2><p class="sub" id="dashSub"></p></div>
+      <div id="warnings"></div>
+      <div class="grid kpis" id="kpis"></div>
+      <div class="panel">
+        <div class="panel-head"><div><h3>Daily performance</h3><p class="sub" id="chartSub"></p></div>
+          <div class="legend"><span><i style="background:var(--revenue)"></i>Revenue</span><span><i style="background:var(--profit)"></i>Profit</span></div></div>
+        <div class="panel-body"><div id="chart"></div></div>
+      </div>
+      <div class="grid two">
+        <div class="panel"><div class="panel-head"><div><h3>Profit &amp; loss</h3><p class="sub">For the selected period</p></div></div>
+          <div class="panel-body"><ul class="pnl" id="pnl"></ul></div></div>
+        <div class="panel"><div class="panel-head"><div><h3>Products</h3><p class="sub">Best and worst by profit</p></div>
+          <a class="btn ghost" href="#products">All products →</a></div>
+          <div class="table-wrap" id="topProducts"></div></div>
+      </div>
+    </section>
+
+    <!-- PRODUCTS -->
+    <section class="page" id="page-products" hidden>
+      <div class="panel">
+        <div class="panel-head"><div><h3>Profit per product</h3><p class="sub">All sizes and colours together. Before fixed costs, shipping costs and refunds.</p></div></div>
+        <div class="table-wrap" id="productTable"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><h3>Product costs</h3><p class="sub" id="productCounts"></p></div></div>
+        <div class="panel-body">
+          <p class="note" style="margin-bottom:12px">Fill in what you pay per unit. Your cost always wins over the Shopify "Cost per item" and a sync never overwrites it. Leave a field empty to use the Shopify cost again. To fill in many at once, use <a href="#import">Import &amp; export</a>.</p>
+          <div class="bar" style="margin:0">
+            <select id="productFilter"><option value="missing">Sold, without cost</option><option value="sold">Sold</option><option value="all">All products</option></select>
+            <input type="search" id="productSearch" placeholder="Search title or SKU">
+          </div>
+        </div>
+        <div class="table-wrap" id="productList"></div>
+      </div>
+    </section>
+
+    <!-- ORDERS -->
+    <section class="page" id="page-orders" hidden>
+      <div class="panel">
+        <div class="panel-head"><div><h3>Orders</h3><p class="sub">Profit per order, before ad spend and fixed costs.</p></div></div>
+        <div class="table-wrap" id="orderTable"></div>
+      </div>
+    </section>
+
+    <!-- ADVERTISING -->
+    <section class="page" id="page-advertising" hidden>
+      <div class="grid kpis" id="adKpis"></div>
+      <div class="panel">
+        <div class="panel-head"><div><h3>Campaigns</h3><p class="sub">Link each campaign to the product it promotes, so its spend counts toward that product. Campaigns for several products can stay unlinked: they still count in the store total.</p></div>
+          <button id="acceptAll">Accept all suggestions</button></div>
+        <datalist id="groupList"></datalist>
+        <div class="table-wrap" id="campaignList"></div>
+      </div>
+    </section>
+
+    <!-- EXPENSES -->
+    <section class="page" id="page-expenses" hidden>
+      <div class="grid two">
+        <div class="panel"><div class="panel-head"><div><h3>Costs per order</h3><p class="sub">Taken off every order.</p></div></div>
+          <div class="panel-body"><div class="form">
+            <label for="feePct">Payment fee (%)</label> <input type="number" id="feePct" step="0.01" min="0">
+            <label for="feeFixed">Payment fee per order (<span class="storeCur"></span>)</label> <input type="number" id="feeFixed" step="0.01" min="0">
+            <label for="shipCost">Your shipping cost per order (<span class="storeCur"></span>)</label> <input type="number" id="shipCost" step="0.01" min="0">
+            <span></span> <button class="primary" id="saveCosts">Save</button>
+          </div></div></div>
+        <div class="panel"><div class="panel-head"><div><h3>Fixed costs per month</h3><p class="sub">Spread evenly over the days of the month.</p></div></div>
+          <div class="table-wrap" id="fixedTable"></div>
+          <div class="panel-body" style="padding-top:14px"><div class="bar" style="margin:0">
+            <input id="fixedName" placeholder="e.g. Shopify plan"> <input id="fixedAmount" type="number" step="0.01" min="0" placeholder="Amount per month" style="width:160px"> <span class="muted storeCur"></span>
+            <button id="addFixed">Add</button></div></div></div>
+      </div>
+    </section>
+
+    <!-- REPORTS -->
+    <section class="page" id="page-reports" hidden>
+      <div class="panel">
+        <div class="panel-head"><div><h3>Profit per day</h3><p class="sub">Revenue is without tax and after refunds. ROAS = what customers paid ÷ ad spend.</p></div>
+          <button id="exportDays">Download CSV</button></div>
+        <div class="table-wrap" id="dayTable"></div>
+      </div>
+    </section>
+
+    <!-- MARKETS & VAT -->
+    <section class="page" id="page-vat" hidden>
+      <div class="panel"><div class="panel-body" style="padding-top:18px">
+        <p class="note">Tick the countries you sell to and check the rate. Orders from a country you did not tick use the rate of your home country.
+          Default rates are standard rates checked on 8 December 2026; the United States has no national sales tax, so it starts at 0%: enter your own rate if you collect sales tax. This is not tax advice: check your rates with your accountant.</p>
+      </div></div>
+      <div class="bar">
+        <label class="muted" for="homeRegion">Home country</label> <select id="homeRegion"></select>
+        <span class="spacer"></span>
+        <select id="areaFilter" aria-label="Area"><option value="">All areas</option><option>EU</option><option>Europe (non-EU)</option><option>North America</option></select>
+        <input type="search" id="taxSearch" placeholder="Search country">
+        <label class="muted"><input type="checkbox" id="onlySelling"> Only where I sell</label>
+      </div>
+      <div class="panel"><div class="table-wrap" id="taxTable"></div></div>
+    </section>
+
+    <!-- CONNECTIONS -->
+    <section class="page" id="page-connections" hidden>
+      <div class="grid two" id="connCards"></div>
+      <p class="note">Keys live in the <code>.env</code> file in the OpenProfit folder and never leave your computer. After changing <code>.env</code>, restart OpenProfit. Step-by-step instructions are in the README.</p>
+    </section>
+
+    <!-- IMPORT & EXPORT -->
+    <section class="page" id="page-import" hidden>
+      <div class="grid two">
+        <div class="panel"><div class="panel-head"><div><h3>Product costs</h3><p class="sub">Download the list, fill in the <b>cost</b> column in Excel, Numbers or Google Sheets, save as CSV and import it again. Products are matched on SKU, then on title.</p></div></div>
+          <div class="panel-body"><div class="bar" style="margin:0">
+            <a class="btn" href="/api/products/export-costs" download>Download cost list (CSV)</a>
+            <label class="btn primary">Import costs (CSV)<input type="file" id="importFile" accept=".csv,text/csv" hidden></label></div>
+            <div id="importMsg" style="margin-top:12px"></div></div></div>
+        <div class="panel"><div class="panel-head"><div><h3>Reports</h3><p class="sub">Export the numbers for the date range of the last page you opened (now: <span id="exportRange"></span>).</p></div></div>
+          <div class="panel-body"><div class="bar" style="margin:0">
+            <button id="exportDays2">Profit per day (CSV)</button><button id="exportProducts">Profit per product (CSV)</button><button id="exportOrders">Orders (CSV)</button></div></div></div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="page" id="page-settings" hidden>
+      <div class="panel"><div class="panel-head"><div><h3>General</h3></div></div>
+        <div class="panel-body"><div class="form">
+          <label for="displayCurrency">Show amounts in</label>
+          <select id="displayCurrency"><option value="store">Store currency</option><option>EUR</option><option>USD</option><option>GBP</option><option>CHF</option><option>SEK</option><option>DKK</option><option>NOK</option><option>PLN</option><option>CZK</option><option>HUF</option><option>RON</option></select>
+          <span></span> <p class="note" style="margin:0">Your store currency is <b class="storeCur"></b> (from Shopify). Other currencies are converted with the daily exchange rate of the European Central Bank. Costs you type in stay in your store currency.</p>
+          <label for="inclTax">Prices include tax?</label>
+          <select id="inclTax"><option value="shopify">As Shopify reports per order</option><option value="yes">Yes, always (most EU stores)</option><option value="no">No, tax is added on top (US)</option></select>
+          <span></span> <button class="primary" id="saveSettings">Save</button>
+        </div></div></div>
+    </section>
+  </main>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+// Amounts are stored in the store currency (cents). money() and short() convert them to the
+// currency you chose under Settings; storeMoney() shows them as they are (for things you type in).
+let fx = { store: 'EUR', display: 'EUR', rate: 1 };
+let currency = 'EUR';
+async function loadFx() { fx = await api('/api/fx'); currency = fx.display; document.querySelectorAll('.storeCur').forEach((el) => el.textContent = fx.store); }
+const money = (c) => new Intl.NumberFormat('en-GB', { style: 'currency', currency }).format(c * fx.rate / 100);
+const short = (c) => new Intl.NumberFormat('en-GB', { style: 'currency', currency, notation: 'compact', maximumFractionDigits: 1 }).format(c * fx.rate / 100);
+const storeMoney = (c) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: fx.store }).format(c / 100);
+const pct = (x) => x === null || x === undefined ? '–' : (x * 100).toFixed(1) + '%';
+const roas = (x) => x === null || x === undefined ? '–' : x.toFixed(2) + '×';
+const signed = (c) => `<span class="${c < 0 ? 'neg' : 'pos'}">${money(c)}</span>`;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const localIso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const niceDate = (s) => new Date(s + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+async function api(path, options = {}) {
+  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...options });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error || res.statusText);
+  return body;
+}
+
+// ---------- navigation ----------
+const icon = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const PAGES = [
+  ['dashboard', 'Dashboard', 'Overview', '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'],
+  ['products', 'Products', 'Catalogue', '<path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="M3 8l9 5 9-5M12 13v8"/>'],
+  ['orders', 'Orders', 'Sales', '<path d="M6 2h12l2 4v16H4V6Z"/><path d="M4 6h16M9 10h6"/>'],
+  ['advertising', 'Advertising', 'Marketing', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>'],
+  ['expenses', 'Expenses', 'Costs', '<path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>'],
+  ['reports', 'Reports', 'Analysis', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'],
+  ['vat', 'Markets & VAT', 'Tax', '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'],
+  ['connections', 'Connections', 'Integrations', '<path d="M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8"/>'],
+  ['import', 'Import & export', 'Data', '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>'],
+  ['settings', 'Settings', 'Preferences', '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>'],
+];
+const DATED = ['dashboard', 'products', 'orders', 'advertising', 'reports'];
+$('nav').innerHTML = PAGES.map(([id, label, , svg]) => `<a href="#${id}" data-page="${id}" title="${label}">${icon(svg)}<span>${label}</span></a>`).join('');
+
+function show() {
+  const id = PAGES.some((p) => p[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard';
+  const [, label, eyebrow] = PAGES.find((p) => p[0] === id);
+  document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.page === id));
+  document.querySelectorAll('.page').forEach((s) => s.hidden = s.id !== 'page-' + id);
+  $('title').textContent = label; $('eyebrow').textContent = eyebrow;
+  document.querySelectorAll('#range, #from, #to').forEach((el) => el.style.visibility = DATED.includes(id) || id === 'import' ? 'visible' : 'hidden');
+  $('exportRange').textContent = `${$('from').value} – ${$('to').value}`;
+  const loaders = { dashboard: loadDashboard, products: loadProducts, orders: loadOrders, advertising: loadAdvertising, expenses: loadExpenses,
+    reports: loadReports, vat: loadTax, connections: loadConnections, settings: loadSettings };
+  loaders[id]?.().catch((e) => { $('syncMsg').innerHTML = `<div class="warn">${esc(e.message)}</div>`; });
+}
+window.addEventListener('hashchange', show);
+
+// ---------- date range ----------
+function setRange(kind) {
+  const today = new Date(); let from = new Date(today), to = new Date(today);
+  if (kind === 'month') from.setDate(1);
+  else if (kind === 'lastmonth') { from = new Date(today.getFullYear(), today.getMonth() - 1, 1); to = new Date(today.getFullYear(), today.getMonth(), 0); }
+  else if (kind !== 'custom') from.setDate(today.getDate() - Number(kind) + 1);
+  if (kind !== 'custom') { $('from').value = localIso(from); $('to').value = localIso(to); }
+}
+$('range').addEventListener('change', () => { setRange($('range').value); show(); });
+['from', 'to'].forEach((id) => $(id).addEventListener('change', () => { $('range').value = 'custom'; show(); }));
+const rangeQS = () => `from=${$('from').value}&to=${$('to').value}`;
+let reportCache = null;
+async function report() {
+  reportCache = await api(`/api/report?${rangeQS()}`);
+  if (reportCache.byDay.currency !== fx.store) await loadFx(); // the store currency changed after a sync
+  return reportCache;
+}
+
+function table(cols, rows, totalRow) {
+  const head = cols.map((c) => `<th class="${c[2] || ''}">${c[0]}</th>`).join('');
+  const line = (r, i, cls = '') => `<tr class="${cls}">${cols.map((c) => `<td class="${c[2] || ''}">${c[1](r, i)}</td>`).join('')}</tr>`;
+  return `<table><thead><tr>${head}</tr></thead><tbody>${rows.map((r, i) => line(r, i)).join('')}${totalRow ? line(totalRow, -1, 'total') : ''}</tbody></table>`;
+}
+const empty = (text) => `<div class="panel-body"><p class="note">${text}</p></div>`;
+const kpi = ([l, v, h]) => `<div class="card kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="hint">${h}</div></div>`;
+
+// ---------- dashboard ----------
+async function loadDashboard() {
+  const data = await report();
+  const t = data.byDay.total;
+  const conv = fx.rate !== 1 ? ` (converted from ${fx.store} at the ECB rate of ${niceDate(fx.date)}: 1 ${fx.store} = ${fx.rate} ${fx.display})` : '';
+  $('dashSub').textContent = `All amounts in ${currency}${conv}, without tax · ${niceDate($('from').value)} – ${niceDate($('to').value)}`;
+  $('kpis').innerHTML = [
+    ['Net revenue', money(t.revenue), `${t.orders} order${t.orders === 1 ? '' : 's'}`],
+    ['Net profit', `<span class="${t.profit < 0 ? 'neg' : 'pos'}">${money(t.profit)}</span>`, `Margin ${pct(t.margin)}`],
+    ['Ad spend', money(t.adSpend), `ROAS ${roas(t.roas)}`],
+    ['VAT tracked', money(t.tax), 'Tax inside what customers paid'],
+  ].map(kpi).join('');
+
+  const w = [];
+  if (data.byProduct.missingCost) w.push(`${data.byProduct.missingCost} sold product(s) have no cost per item, so profit looks too high. <a href="#products">Add costs →</a>`);
+  if (fx.error) w.push(esc(fx.error));
+  if (data.byProduct.unassignedAdSpend) w.push(`${money(data.byProduct.unassignedAdSpend)} of ad spend is not linked to a product. <a href="#advertising">Link campaigns →</a>`);
+  if (data.byDay.fallbackOrders) w.push(`${data.byDay.fallbackOrders} order(s) came from a country you did not tick, so your home country rate was used. <a href="#vat">Markets &amp; VAT →</a>`);
+  $('warnings').innerHTML = w.map((x) => `<div class="warn">${x}</div>`).join('');
+
+  drawChart(data.byDay.days);
+  $('pnl').innerHTML = [
+    ['Revenue after discounts, refunds and VAT', t.revenue],
+    ['Cost of goods sold', -t.cogs], ['Shipping costs', -t.shipping], ['Payment fees', -t.paymentFees],
+    ['Ad spend', -t.adSpend], ['Fixed costs', -t.fixedCosts],
+  ].map(([l, v]) => `<li><span>${l}</span><b>${v < 0 ? '− ' + money(-v) : money(v)}</b></li>`).join('')
+    + `<li class="result"><span>Net profit</span><b class="${t.profit < 0 ? 'neg' : 'pos'}">${money(t.profit)}</b></li>`;
+
+  const ps = data.byProduct.products;
+  const pick = ps.length > 8 ? [...ps.slice(0, 4), ...ps.slice(-4)] : ps;
+  $('topProducts').innerHTML = pick.length ? table([
+    ['Product', (r) => esc(r.product)], ['Units', (r) => r.units], ['Profit', (r) => signed(r.profit)], ['Margin', (r) => pct(r.margin)],
+  ], pick) : empty('No sales in this period.');
+}
+
+function drawChart(days) {
+  const box = $('chart');
+  const W = Math.max(box.clientWidth, 320), H = 280, pad = { l: 64, r: 8, t: 12, b: 28 };
+  if (!days.length) { box.innerHTML = '<p class="note">No days in range.</p>'; return; }
+  // round axis steps (1, 2, 2.5 or 5 × 10ⁿ) so the labels read like €200, €400, €600
+  const rawMax = Math.max(0, ...days.map((d) => Math.max(d.revenue, d.profit)));
+  const rawMin = Math.min(0, ...days.map((d) => d.profit));
+  const rough = ((rawMax - rawMin) || 100) / 4, mag = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((v) => v >= rough);
+  const max = Math.ceil(rawMax / step) * step, min = Math.floor(rawMin / step) * step;
+  const span = (max - min) || 1;
+  const y = (v) => pad.t + (max - v) / span * (H - pad.t - pad.b);
+  const slot = (W - pad.l - pad.r) / days.length;
+  const bw = Math.max(2, Math.min(18, (slot - 6) / 2));
+  const bar = (x, v, color) => {
+    const y0 = y(0), y1 = y(v), h = Math.abs(y1 - y0);
+    if (h < 0.5) return '';
+    const r = Math.min(4, h, bw / 2), top = Math.min(y0, y1), bottom = top + h;
+    // rounded only at the data end: top for positive values, bottom for negative ones
+    const d = v >= 0
+      ? `M${x},${bottom} V${top + r} Q${x},${top} ${x + r},${top} H${x + bw - r} Q${x + bw},${top} ${x + bw},${top + r} V${bottom} Z`
+      : `M${x},${top} V${bottom - r} Q${x},${bottom} ${x + r},${bottom} H${x + bw - r} Q${x + bw},${bottom} ${x + bw},${bottom - r} V${top} Z`;
+    return `<path d="${d}" fill="${color}"/>`;
+  };
+  const grid = [];
+  for (let v = max; v >= min - step / 2; v -= step) {
+    grid.push(`<line class="gridline" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${pad.l - 10}" y="${y(v) + 4}" text-anchor="end">${short(v)}</text>`);
+  }
+  const every = Math.ceil(days.length / Math.max(1, Math.floor((W - pad.l) / 70)));
+  let marks = '', labels = '', hits = '';
+  days.forEach((d, i) => {
+    const x0 = pad.l + i * slot + (slot - (bw * 2 + 2)) / 2;
+    marks += bar(x0, d.revenue, 'var(--revenue)') + bar(x0 + bw + 2, d.profit, 'var(--profit)');
+    if (i % every === 0) labels += `<text x="${pad.l + i * slot + slot / 2}" y="${H - 8}" text-anchor="middle">${niceDate(d.date)}</text>`;
+    hits += `<rect class="hit" data-i="${i}" x="${pad.l + i * slot}" y="${pad.t}" width="${slot}" height="${H - pad.t - pad.b}"/>`;
+  });
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Revenue and profit per day"><g class="axis">${grid.join('')}${labels}</g>
+    <line class="zero" x1="${pad.l}" x2="${W - pad.r}" y1="${y(0)}" y2="${y(0)}"/>${marks}${hits}</svg><div class="tooltip" id="tip"></div>`;
+  const tip = $('tip');
+  box.querySelectorAll('.hit').forEach((el) => {
+    el.addEventListener('mousemove', (e) => {
+      const d = days[el.dataset.i];
+      tip.innerHTML = `<div class="t">${new Date(d.date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</div>
+        <div class="row"><span>Revenue</span><b>${money(d.revenue)}</b></div><div class="row"><span>Profit</span><b class="${d.profit < 0 ? 'neg' : 'pos'}">${money(d.profit)}</b></div>
+        <div class="row muted"><span>Ad spend</span><span>${money(d.adSpend)}</span></div><div class="row muted"><span>Orders</span><span>${d.orders}</span></div>`;
+      const r = box.getBoundingClientRect();
+      let left = e.clientX - r.left + 14; if (left + 190 > r.width) left -= 210;
+      tip.style.left = left + 'px'; tip.style.top = Math.max(0, e.clientY - r.top - 40) + 'px'; tip.classList.add('show');
+    });
+    el.addEventListener('mouseleave', () => tip.classList.remove('show'));
+  });
+  $('chartSub').textContent = `${days.length} days · hover a day for details · full table under Reports`;
+}
+let resizeTimer;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => reportCache && !$('page-dashboard').hidden && drawChart(reportCache.byDay.days), 150); });
+
+// ---------- products ----------
+let productTimer;
+async function loadProducts() {
+  const data = await report();
+  $('productTable').innerHTML = data.byProduct.products.length ? table([
+    ['Product', (r) => esc(r.product) + (r.missingCost ? ' <span class="badge off">no cost</span>' : '')], ['Units', (r) => r.units],
+    ['Revenue', (r) => money(r.revenue)], ['Cost of goods', (r) => money(r.cogs)], ['Payment fees', (r) => money(r.paymentFees)],
+    ['Ad spend', (r) => money(r.adSpend)], ['Profit', (r) => signed(r.profit)], ['Margin', (r) => pct(r.margin)], ['ROAS', (r) => roas(r.roas)],
+  ], data.byProduct.products, { ...data.byProduct.total, product: 'Total' }) : empty('No sales in this period.');
+  await loadCosts();
+}
+async function loadCosts() {
+  const params = new URLSearchParams({ filter: $('productFilter').value, q: $('productSearch').value.trim() });
+  const { products, counts } = await api(`/api/products?${params}`);
+  $('productCounts').textContent = `${counts.sold} of ${counts.products} variants sold at least once · ${counts.soldWithoutCost} of those without a cost`;
+  $('productList').innerHTML = products.length ? table([
+    ['Product', (p) => esc(p.title)], ['SKU', (p) => esc(p.sku), 'left'], ['Units sold', (p) => p.units_sold],
+    [`Cost from Shopify (${fx.store})`, (p) => p.shopify_cost_cents ? storeMoney(p.shopify_cost_cents) : '<span class="muted">–</span>'],
+    [`Your cost per unit (${fx.store})`, (p) => `<input type="number" step="0.01" min="0" data-cost="${p.id}" value="${p.manual_cost_cents === null ? '' : p.manual_cost_cents / 100}" placeholder="${p.shopify_cost_cents ? (p.shopify_cost_cents / 100).toFixed(2) : '0.00'}" aria-label="Cost per unit for ${esc(p.title)}">`],
+  ], products) + (products.length === 200 ? empty('Showing the first 200. Use search to find others.') : '') : empty('Nothing to show here. 🎉');
+}
+$('productFilter').addEventListener('change', loadCosts);
+$('productSearch').addEventListener('input', () => { clearTimeout(productTimer); productTimer = setTimeout(loadCosts, 250); });
+$('productList').addEventListener('change', async (e) => {
+  const id = e.target.dataset.cost; if (!id) return;
+  const v = e.target.value.trim();
+  try { await api(`/api/products/${id}`, { method: 'PUT', body: JSON.stringify({ cost_cents: v === '' ? null : Math.round(Number(v) * 100) }) }); e.target.classList.add('saved'); }
+  catch (err) { alert(err.message); }
+});
+
+// ---------- orders ----------
+async function loadOrders() {
+  await report();
+  const orders = await api(`/api/orders?${rangeQS()}`);
+  $('orderTable').innerHTML = orders.length ? table([
+    ['Order', (o) => `<b>${esc(o.name)}</b>`], ['Date', (o) => niceDate(o.date), 'left'],
+    ['Country', (o) => esc(o.region ?? '–') + (o.taxFallback ? ' <span class="badge" title="Home country tax rate used">home rate</span>' : ''), 'left'],
+    ['Products', (o) => `<span class="muted" title="${esc(o.products.join(', '))}">${esc(o.products.slice(0, 2).join(', '))}${o.products.length > 2 ? '…' : ''}</span>`, 'left'],
+    ['Units', (o) => o.units], ['Paid', (o) => money(o.charged)], ['Revenue', (o) => money(o.revenue)], ['Cost of goods', (o) => money(o.cogs)],
+    ['Fees + shipping', (o) => money(o.paymentFees + o.shipping)], ['Refunded', (o) => o.refunded ? money(o.refunded) : '–'], ['Profit', (o) => signed(o.profit)],
+  ], orders) : empty('No orders in this period.');
+}
+
+// ---------- advertising ----------
+let groups = [], campaigns = [];
+async function loadAdvertising() {
+  const data = await report();
+  const t = data.byDay.total;
+  [groups, campaigns] = await Promise.all([api('/api/product-groups'), api(`/api/campaigns?${rangeQS()}`)]);
+  const linked = campaigns.filter((c) => c.product_group).reduce((s, c) => s + c.spend_cents, 0);
+  const total = campaigns.reduce((s, c) => s + c.spend_cents, 0);
+  $('adKpis').innerHTML = [
+    ['Ad spend', money(t.adSpend), `${campaigns.length} campaign${campaigns.length === 1 ? '' : 's'}`],
+    ['ROAS', roas(t.roas), 'What customers paid ÷ ad spend'],
+    ['Linked to products', total ? pct(linked / total) : '–', `${money(linked)} of ${money(total)}`],
+  ].map(kpi).join('');
+  $('groupList').innerHTML = groups.map((g) => `<option value="${esc(g.title)}">`).join('');
+  $('acceptAll').hidden = !campaigns.some((c) => c.suggestion);
+  $('campaignList').innerHTML = campaigns.length ? table([
+    ['Campaign', (c) => esc(c.name)], ['Platform', (c) => `<span class="badge">${esc(c.platform)}</span>`, 'left'],
+    ['Ad spend', (c) => money(c.spend_cents)], ['Last active', (c) => niceDate(c.last_date)],
+    ['Product', (c, i) => `<input class="wide" list="groupList" data-link="${i}" value="${esc(c.product_title ?? '')}" placeholder="${c.suggestion ? 'Suggestion: ' + esc(c.suggestion.title) : 'Type a product name'}" aria-label="Product for ${esc(c.name)}">`, 'left'],
+    ['', (c, i) => (c.suggestion ? `<button data-accept="${i}">Use suggestion</button>` : '') + (c.product_group ? `<button class="ghost" data-unlink="${i}">Unlink</button>` : '')],
+  ], campaigns) : empty('No campaigns in this period. Connect Meta under <a href="#connections">Connections</a> and click Sync.');
+}
+async function link(c, productGroup) {
+  await api(`/api/campaigns/${c.platform}/${encodeURIComponent(c.campaign_id)}`, { method: 'PUT', body: JSON.stringify({ product_group: productGroup }) });
+}
+$('campaignList').addEventListener('change', async (e) => {
+  const i = e.target.dataset.link; if (i === undefined) return;
+  const title = e.target.value.trim();
+  if (!title) { await link(campaigns[i], null); return loadAdvertising(); }
+  const g = groups.find((x) => x.title === title);
+  if (!g) { e.target.style.borderColor = 'var(--bad)'; return; }
+  await link(campaigns[i], g.key); loadAdvertising();
+});
+$('campaignList').addEventListener('click', async (e) => {
+  const { accept, unlink } = e.target.dataset;
+  if (accept !== undefined) { await link(campaigns[accept], campaigns[accept].suggestion.key); loadAdvertising(); }
+  if (unlink !== undefined) { await link(campaigns[unlink], null); loadAdvertising(); }
+});
+$('acceptAll').addEventListener('click', async () => { for (const c of campaigns.filter((x) => x.suggestion)) await link(c, c.suggestion.key); loadAdvertising(); });
+
+// ---------- expenses ----------
+const cents = (v) => Math.round(Number(v) * 100);
+async function loadExpenses() {
+  const s = await api('/api/settings');
+  $('feePct').value = s.payment_fee_percent; $('feeFixed').value = Number(s.payment_fee_fixed_cents) / 100; $('shipCost').value = Number(s.shipping_cost_per_order_cents) / 100;
+  const fixed = await api('/api/fixed-costs');
+  const sum = fixed.reduce((t, f) => t + f.monthly_cents, 0);
+  $('fixedTable').innerHTML = fixed.length
+    ? table([['Name', (r) => esc(r.name)], [`Per month (${fx.store})`, (r) => storeMoney(r.monthly_cents)], ['', (r) => r.id ? `<button class="ghost" data-del="${r.id}">Remove</button>` : '']], fixed, { name: 'Total', monthly_cents: sum })
+    : empty('No fixed costs yet.');
+}
+$('saveCosts').addEventListener('click', async (e) => {
+  await api('/api/settings', { method: 'PUT', body: JSON.stringify({ payment_fee_percent: $('feePct').value, payment_fee_fixed_cents: cents($('feeFixed').value), shipping_cost_per_order_cents: cents($('shipCost').value) }) });
+  e.target.textContent = 'Saved ✓'; setTimeout(() => e.target.textContent = 'Save', 1500);
+});
+$('addFixed').addEventListener('click', async () => {
+  try { await api('/api/fixed-costs', { method: 'POST', body: JSON.stringify({ name: $('fixedName').value.trim(), monthly_cents: cents($('fixedAmount').value) }) }); $('fixedName').value = ''; $('fixedAmount').value = ''; loadExpenses(); }
+  catch (e) { alert(e.message); }
+});
+$('fixedTable').addEventListener('click', async (e) => { if (e.target.dataset.del) { await api(`/api/fixed-costs/${e.target.dataset.del}`, { method: 'DELETE' }); loadExpenses(); } });
+
+// ---------- reports & export ----------
+async function loadReports() {
+  const data = await report();
+  $('dayTable').innerHTML = table([
+    ['Date', (r) => r.date], ['Orders', (r) => r.orders], ['Revenue', (r) => money(r.revenue)], ['Tax', (r) => money(r.tax)],
+    ['Cost of goods', (r) => money(r.cogs)], ['Shipping', (r) => money(r.shipping)], ['Payment fees', (r) => money(r.paymentFees)],
+    ['Ad spend', (r) => money(r.adSpend)], ['Fixed costs', (r) => money(r.fixedCosts)], ['Profit', (r) => signed(r.profit)],
+    ['Margin', (r) => pct(r.margin)], ['ROAS', (r) => roas(r.roas)],
+  ], data.byDay.days, { ...data.byDay.total, date: 'TOTAL' });
+}
+function downloadCsv(name, header, rows) {
+  const cell = (v) => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+  const blob = new Blob([[header, ...rows].map((r) => r.map(cell).join(',')).join('\n') + '\n'], { type: 'text/csv' });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
+  a.click(); URL.revokeObjectURL(a.href);
+}
+const amt = (c) => (c / 100).toFixed(2);
+const suffix = () => `${$('from').value}_${$('to').value}.csv`;
+async function exportDays() {
+  const { byDay } = await report();
+  downloadCsv('profit-per-day_' + suffix(), ['date', 'orders', 'revenue', 'tax', 'cost_of_goods', 'shipping', 'payment_fees', 'ad_spend', 'fixed_costs', 'profit'],
+    byDay.days.map((d) => [d.date, d.orders, amt(d.revenue), amt(d.tax), amt(d.cogs), amt(d.shipping), amt(d.paymentFees), amt(d.adSpend), amt(d.fixedCosts), amt(d.profit)]));
+}
+$('exportDays').addEventListener('click', exportDays); $('exportDays2').addEventListener('click', exportDays);
+$('exportProducts').addEventListener('click', async () => {
+  const { byProduct } = await report();
+  downloadCsv('profit-per-product_' + suffix(), ['product', 'units', 'revenue', 'cost_of_goods', 'payment_fees', 'ad_spend', 'profit'],
+    byProduct.products.map((p) => [p.product, p.units, amt(p.revenue), amt(p.cogs), amt(p.paymentFees), amt(p.adSpend), amt(p.profit)]));
+});
+$('exportOrders').addEventListener('click', async () => {
+  const orders = await api(`/api/orders?${rangeQS()}`);
+  downloadCsv('orders_' + suffix(), ['order', 'date', 'country', 'units', 'paid', 'revenue', 'tax', 'cost_of_goods', 'shipping', 'payment_fees', 'refunded', 'profit'],
+    orders.map((o) => [o.name, o.date, o.region ?? '', o.units, amt(o.charged), amt(o.revenue), amt(o.tax), amt(o.cogs), amt(o.shipping), amt(o.paymentFees), amt(o.refunded), amt(o.profit)]));
+});
+$('importFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    const res = await fetch('/api/products/import-costs', { method: 'POST', body: await file.text() });
+    const r = await res.json(); if (!res.ok) throw new Error(r.error);
+    const missing = r.notFound.length ? ` Not found: ${r.notFound.map(esc).join(', ')}.` : '';
+    $('importMsg').innerHTML = `<div class="ok">Updated ${r.updated} product(s). Skipped ${r.skipped} row(s) without a cost.${missing}</div>`;
+  } catch (err) { $('importMsg').innerHTML = `<div class="warn">${esc(err.message)}</div>`; }
+  e.target.value = '';
+});
+
+// ---------- markets & VAT ----------
+let rates = [];
+async function loadTax() {
+  rates = await api('/api/tax-rates');
+  const settings = await api('/api/settings');
+  $('homeRegion').innerHTML = rates.map((r) => `<option value="${r.region}" ${r.region === settings.home_region ? 'selected' : ''}>${esc(r.name)} (${r.region})</option>`).join('');
+  renderTax();
+}
+function renderTax() {
+  const area = $('areaFilter').value, q = $('taxSearch').value.toLowerCase(), only = $('onlySelling').checked;
+  const list = rates.filter((r) => (!area || r.area === area) && (!q || (r.name + ' ' + r.region).toLowerCase().includes(q)) && (!only || r.selling));
+  $('taxTable').innerHTML = table([
+    ['Country', (r) => `${esc(r.name)} <span class="muted">${r.region}</span>`], ['Area', (r) => r.area, 'left'],
+    ['I sell here', (r) => `<input type="checkbox" data-sell="${r.region}" ${r.selling ? 'checked' : ''} aria-label="I sell in ${esc(r.name)}">`, 'center'],
+    ['Standard rate', (r) => r.default_rate + '%'],
+    ['Your rate (%)', (r) => `<input type="number" step="0.001" min="0" max="100" value="${r.rate}" data-rate="${r.region}" aria-label="Rate for ${esc(r.name)}">`],
+    ['', (r) => r.rate !== r.default_rate ? `<button class="ghost" data-reset="${r.region}">Reset</button>` : ''],
+  ], list);
+}
+async function saveRate(region, patch) {
+  const updated = await api(`/api/tax-rates/${region}`, { method: 'PUT', body: JSON.stringify(patch) });
+  rates = rates.map((r) => r.region === region ? updated : r); renderTax();
+}
+$('taxTable').addEventListener('change', (e) => {
+  if (e.target.dataset.sell) saveRate(e.target.dataset.sell, { selling: e.target.checked });
+  if (e.target.dataset.rate) saveRate(e.target.dataset.rate, { rate: Number(e.target.value) }).catch((err) => alert(err.message));
+});
+$('taxTable').addEventListener('click', (e) => { const r = e.target.dataset.reset; if (r) saveRate(r, { rate: rates.find((x) => x.region === r).default_rate }); });
+['areaFilter', 'onlySelling'].forEach((id) => $(id).addEventListener('change', renderTax));
+$('taxSearch').addEventListener('input', renderTax);
+$('homeRegion').addEventListener('change', () => api('/api/settings', { method: 'PUT', body: JSON.stringify({ home_region: $('homeRegion').value }) }));
+
+// ---------- connections ----------
+async function loadConnections() {
+  const c = await api('/api/connections');
+  const last = c.lastSyncAt ? new Date(c.lastSyncAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'never';
+  const card = (name, on, info, setup) => `<div class="card conn"><h3>${name} <span class="badge ${on ? 'on' : 'off'}">${on ? 'Connected' : 'Not connected'}</span></h3><p class="note">${info}</p>${on ? '' : setup}</div>`;
+  $('connCards').innerHTML =
+    card('Shopify', c.shopify.connected,
+      c.shopify.connected ? `Store <b>${esc(c.shopify.store)}</b> · ${c.shopify.products} product variants · ${c.shopify.orders} orders · last sync ${last}` : 'Orders, products and cost per item from your store.',
+      `<ol><li>Create an app in the Shopify Dev Dashboard with <code>read_orders,read_products,read_inventory</code>.</li><li>Install it on your store.</li><li>Put <code>SHOPIFY_SHOP</code>, <code>SHOPIFY_CLIENT_ID</code> and <code>SHOPIFY_CLIENT_SECRET</code> in <code>.env</code> and restart.</li></ol>`) +
+    card('Meta ads', c.meta.connected,
+      c.meta.connected ? `${c.meta.campaigns} campaigns · last sync ${last}` : 'Facebook &amp; Instagram ad spend per campaign. Not yet tested with a real ad account.',
+      `<ol><li>Create a System User token with <code>ads_read</code> in Meta Business settings.</li><li>Put <code>META_AD_ACCOUNT_ID</code> and <code>META_ACCESS_TOKEN</code> in <code>.env</code> and restart.</li></ol>`) +
+    `<div class="card conn"><h3>Google Ads <span class="badge">Coming soon</span></h3></div><div class="card conn"><h3>TikTok Ads <span class="badge">Coming soon</span></h3></div>`;
+}
+
+$('sync').addEventListener('click', async () => {
+  $('syncMsg').textContent = 'Syncing…'; $('sync').disabled = true;
+  try {
+    const r = await api('/api/sync', { method: 'POST' });
+    $('syncMsg').innerHTML = `<div class="ok">${esc(r.messages.join(' '))}</div>` + r.warnings.map((w) => `<div class="warn" style="margin-top:8px">${esc(w)}</div>`).join('');
+    await loadFx(); show();
+  } catch (e) { $('syncMsg').innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+  $('sync').disabled = false;
+});
+
+// ---------- settings ----------
+async function loadSettings() {
+  const s = await api('/api/settings');
+  $('displayCurrency').value = s.display_currency; $('inclTax').value = s.prices_include_tax;
+  $('displayCurrency').options[0].textContent = `Store currency (${s.currency})`;
+}
+$('saveSettings').addEventListener('click', async (e) => {
+  await api('/api/settings', { method: 'PUT', body: JSON.stringify({ display_currency: $('displayCurrency').value, prices_include_tax: $('inclTax').value }) });
+  await loadFx(); e.target.textContent = 'Saved ✓'; setTimeout(() => e.target.textContent = 'Save', 1500);
+});
+
+// ---------- start ----------
+setRange('30');
+loadFx().catch(() => {}).finally(show);
+</script>
+</body>
+</html>

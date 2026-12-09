@@ -1,0 +1,14 @@
+{
+  "name": "openprofit",
+  "version": "0.2.0",
+  "description": "Open-source profit tracker for Shopify stores: real profit per day and per product, after tax, costs and ad spend.",
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/main.js",
+    "sync": "node --env-file-if-exists=.env src/sync.js",
+    "demo": "node src/demo.js",
+    "test": "node --test"
+  }
+}
